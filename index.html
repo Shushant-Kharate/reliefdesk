@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ReliefDesk – offline AI triage for disaster help messages</title>
+<meta name="description" content="Paste flood-relief WhatsApp messages. ReliefDesk sorts them by urgency on your device, merges duplicates and works without internet.">
+<meta name="theme-color" content="#0f3d3e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <img src="icon.svg" alt="" width="32" height="32">
+    <div>
+      <h1>ReliefDesk</h1>
+      <p class="tag">Offline AI triage for disaster help messages</p>
+    </div>
+  </div>
+  <div class="status">
+    <span id="net" class="pill">checking…</span>
+    <span class="pill subtle" title="All processing happens in this browser. Nothing is uploaded.">on-device · no upload</span>
+  </div>
+</header>
+
+<main>
+  <section class="panel intake" aria-labelledby="intake-h">
+    <h2 id="intake-h">1. Bring in messages</h2>
+    <p class="hint">Paste messages (one per line or separated by a blank line), or load a WhatsApp chat export (.txt) or CSV. English, Hindi, Hinglish and some Malayalam (Latin letters).</p>
+    <textarea id="input" rows="7" placeholder="e.g. 15/08/24, 9:41 pm - Ravi: 6 log chhat par phanse hai, paani badh raha hai, 98xxxxxxxx"></textarea>
+    <div class="row">
+      <button id="btn-triage" class="primary">Triage messages</button>
+      <label class="btn">Load .txt / .csv<input id="file" type="file" accept=".txt,.csv,text/plain,text/csv" hidden></label>
+      <button id="btn-sample">Load demo chat (synthetic)</button>
+      <span id="intake-msg" class="msg" role="status" aria-live="polite"></span>
+    </div>
+  </section>
+
+  <section class="panel" aria-labelledby="queue-h">
+    <div class="queue-head">
+      <h2 id="queue-h">2. Priority queue</h2>
+      <div class="stats" id="stats"></div>
+    </div>
+    <div class="filters row">
+      <input id="q" type="search" placeholder="Search text, phone, place…" aria-label="Search cases">
+      <select id="f-cat" aria-label="Filter by need"><option value="">All needs</option></select>
+      <select id="f-status" aria-label="Filter by status">
+        <option value="open">Open (new + assigned)</option>
+        <option value="">All</option>
+        <option value="new">New</option>
+        <option value="assigned">Assigned</option>
+        <option value="resolved">Resolved</option>
+      </select>
+      <select id="f-level" aria-label="Filter by urgency">
+        <option value="">Any urgency</option>
+        <option value="critical">Critical</option>
+        <option value="high">High+</option>
+      </select>
+    </div>
+    <ol id="list" class="cases"></ol>
+    <p id="empty" class="empty">No cases yet. Paste messages above or load the demo chat.</p>
+  </section>
+
+  <section class="panel" aria-labelledby="sync-h">
+    <h2 id="sync-h">3. Share without internet</h2>
+    <p class="hint">Export the case file and send it to another volunteer by Bluetooth, USB or any app. Importing merges by case, keeping the newest update. <b>The file holds names and phone numbers of people in danger: share it only with your relief team.</b></p>
+    <div class="row">
+      <button id="btn-export">Export case file (.json)</button>
+      <label class="btn">Import case file<input id="import" type="file" accept=".json,application/json" hidden></label>
+      <button id="btn-csv">Download CSV for control room</button>
+      <input id="me" type="text" placeholder="Your name (for assignments)" aria-label="Your name">
+      <button id="btn-clear" class="danger">Clear all on this device</button>
+      <span id="sync-msg" class="msg" role="status" aria-live="polite"></span>
+    </div>
+  </section>
+
+  <section class="panel about">
+    <h2>How it works</h2>
+    <ul>
+      <li><b>On-device model:</b> a small Naive Bayes classifier trained in your browser on <span id="seed-n"></span> labelled example messages plus your own corrections. It sorts each message into one of 7 needs.</li>
+      <li><b>Explained urgency:</b> a score from 0 to 100, built from cues a coordinator can check (people trapped, water rising, unconscious, children, elderly, dialysis…). Every case shows its reasons.</li>
+      <li><b>Duplicates:</b> forwards of the same request (same phone number or very similar text) are merged into one case, with a count of reports.</li>
+      <li><b>Human in charge:</b> change any label and the model learns from it on this device. The app suggests an order and a person decides.</li>
+      <li><b>Not an emergency service.</b> A volunteer aid next to official channels: in India call 112 (emergency), 1070 (state disaster control room) or 1077 (district control room). It does not verify that a request is real. The demo data is synthetic.</li>
+    </ul>
+  </section>
+</main>
+
+<footer>ReliefDesk · MIT licence · built for AI Vibeathon 1.0 by Shushant Kharate · <a href="https://github.com/Shushant-Kharate/reliefdesk">source</a></footer>
+
+<template id="case-tpl">
+  <li class="case">
+    <div class="score"><span class="num"></span><span class="lvl"></span></div>
+    <div class="body">
+      <div class="meta">
+        <select class="cat" aria-label="Need type"></select>
+        <span class="conf"></span>
+        <span class="reports"></span>
+        <span class="who"></span>
+      </div>
+      <p class="text"></p>
+      <div class="chips"></div>
+      <div class="facts"></div>
+      <details class="more"><summary>All reports & notes</summary><ul class="all"></ul>
+        <textarea class="notes" rows="2" placeholder="Notes (e.g. boat sent 10:20, team B)"></textarea></details>
+    </div>
+    <div class="actions">
+      <select class="status" aria-label="Status">
+        <option value="new">New</option><option value="assigned">Assigned</option><option value="resolved">Resolved</option>
+      </select>
+      <button class="take">Assign to me</button>
+    </div>
+  </li>
+</template>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

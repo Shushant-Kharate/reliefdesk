@@ -1,0 +1,2 @@
+{ "name": "reliefdesk", "version": "1.0.0", "type": "module", "private": true, "license": "MIT", "scripts": { "test": "node --test test/triage.test.mjs" } }
+
