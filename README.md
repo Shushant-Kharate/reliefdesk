@@ -27,7 +27,7 @@ ReliefDesk turns that pile into a **ranked, de-duplicated, explained queue**, en
 ## How the judging criteria are met
 
 - **Innovation:** reads the WhatsApp traffic control rooms already get, in Indian code-mixed languages, and explains every score; no install on the victim's side.
-- **Technical feasibility:** working app, 13 automated tests, no build step, no paid service.
+- **Technical feasibility:** working app, 17 automated tests, no build step, no paid service.
 - **Scalability:** any phone or laptop with a browser; each volunteer device is independent; file sync scales across teams; languages are added through the seed set and synonym table.
 - **Problem fit & impact:** built around the lessons of Chennai 2015, Kerala 2018 and Wayanad 2024, where triage of forwarded messages was manual.
 - **Resilience:** no network, no server, no key. If the model is unsure, it says so, and the rules still rank the case.
@@ -43,7 +43,7 @@ No install needed: open the live link. To run locally:
 ```bash
 cd reliefdesk
 python -m http.server 8000      # then open http://localhost:8000/?demo=1
-node --test test/triage.test.mjs # 13 tests, Node 18+
+node --test test/triage.test.mjs # 17 tests, Node 18+
 ```
 
 ## Files

@@ -9,7 +9,11 @@ let model = retrain();
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) || '{}');
-    return { cases: Array.isArray(s.cases) ? s.cases : [], corrections: Array.isArray(s.corrections) ? s.corrections : [], me: s.me || '' };
+    return {
+      cases: (Array.isArray(s.cases) ? s.cases : []).map(T.sanitizeCase).filter(Boolean),
+      corrections: (Array.isArray(s.corrections) ? s.corrections : []).filter(c => c && T.CATEGORIES.includes(c.label) && typeof c.text === 'string').slice(-500),
+      me: typeof s.me === 'string' ? s.me.slice(0, 80) : '',
+    };
   } catch { return { cases: [], corrections: [], me: '' }; }
 }
 function save() {
@@ -23,7 +27,7 @@ function flash(sel, text) { const el = $(sel); el.textContent = text; clearTimeo
 function ingest(raw, source) {
   const msgs = /\.csv$/i.test(source || '') ? parseCSV(raw) : T.splitPlain(raw);
   if (!msgs.length) { flash('#intake-msg', 'No messages found.'); return; }
-  const r = T.buildCases(model, msgs, state.cases);
+  const r = T.buildCases(model, msgs.slice(0, 5000), state.cases);
   state.cases = r.cases;
   save(); render();
   flash('#intake-msg', `${msgs.length} messages → ${r.added} new cases, ${r.merged} merged as duplicates.`);
@@ -146,6 +150,7 @@ function update(c, patch) {
 
 function correct(c, label) {
   state.corrections.push({ label, text: c.text });
+  if (state.corrections.length > 500) state.corrections.splice(0, state.corrections.length - 500);
   model = retrain();
   const a = T.scoreUrgency(c.text, label);
   update(c, { label, corrected: true, lowConfidence: false, urgency: Math.max(a.score, c.reports.length > 1 ? c.urgency : 0), level: a.level, reasons: a.reasons });
@@ -170,10 +175,11 @@ $('#import').onchange = async e => {
   try {
     const data = JSON.parse(await f.text());
     if (data.app !== 'reliefdesk' || !Array.isArray(data.cases)) throw new Error('not a ReliefDesk file');
-    const clean = data.cases.filter(c => c && typeof c.id === 'string' && typeof c.text === 'string' && Array.isArray(c.reports) && Array.isArray(c.phones) && Array.isArray(c.location) && Array.isArray(c.reasons) && typeof c.urgency === 'number');
+    const clean = data.cases.map(T.sanitizeCase).filter(Boolean);
+    const skipped = data.cases.length - clean.length;
     const r = T.mergeCaseFiles(state.cases, clean);
     state.cases = r.cases; save(); render();
-    flash('#sync-msg', `Imported: ${r.added} new, ${r.updated} updated${data.by ? ' from ' + data.by : ''}.`);
+    flash('#sync-msg', `Imported: ${r.added} new, ${r.updated} updated${skipped ? `, ${skipped} broken entries skipped` : ''}${typeof data.by === 'string' && data.by ? ' from ' + data.by.slice(0, 80) : ''}.`);
   } catch (err) { flash('#sync-msg', 'Could not import: ' + err.message); }
 };
 $('#btn-clear').onclick = () => {

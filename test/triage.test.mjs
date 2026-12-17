@@ -84,7 +84,7 @@ test('duplicates merge by phone and by similar text', () => {
   const msgs = [
     { text: 'Family trapped on roof near bus stand, call 9876543210', sender: 'A' },
     { text: 'FWD: family trapped on roof near bus stand call 9876543210', sender: 'B' },
-    { text: 'Please help, my sister is there, 9876543210', sender: 'C' },
+    { text: 'family on roof near bus stand still waiting, please help 9876543210', sender: 'C' },
     { text: 'need drinking water at school camp', sender: 'D' },
   ];
   const r = T.buildCases(model, msgs);
@@ -121,4 +121,55 @@ test('CSV escapes quotes and blocks formula injection', () => {
   const csv = T.toCSV([{ urgency: 1, level: 'low', label: 'info', status: 'new', assignee: '', people: 0, phones: [], location: [], reasons: [], reports: [{}], sender: '=HYPERLINK("x")', date: '', time: '', text: 'say "hi"', notes: '' }]);
   assert.match(csv, /"'=HYPERLINK\(""x""\)"/);
   assert.match(csv, /"say ""hi"""/);
+});
+
+// ---- regressions from AUDIT.md ----
+test('negated safe/offer cues do not push real requests down', () => {
+  const a = T.analyze(model, { text: 'We are not safe now, water entering house, please send boat' });
+  assert.ok(a.urgency >= 45, 'not safe: ' + a.urgency);
+  assert.ok(!a.reasons.includes('reported safe / resolved'));
+  const b = T.analyze(model, { text: 'Please get us rescued, family of five trapped on roof' });
+  assert.ok(!b.reasons.includes('reported safe / resolved'));
+  const c = T.analyze(model, { text: 'No doctor available, pregnant woman in labour' });
+  assert.ok(c.urgency >= 45 && !c.reasons.some(r => /offer/.test(r)), 'no doctor: ' + c.urgency);
+  const d = T.analyze(model, { text: 'Who can help? 20 people stuck near the bridge' });
+  assert.ok(!d.reasons.some(r => /offer/.test(r)));
+  const e = T.analyze(model, { text: 'We have no food and no water since 2 days' });
+  assert.ok(!e.reasons.some(r => /offer/.test(r)));
+  const f = T.analyze(model, { text: 'hum safe nahi hai, paani badh raha hai' });
+  assert.ok(!f.reasons.includes('reported safe / resolved'));
+  assert.notEqual(T.analyze(model, { text: 'need shelter, no bleeding, all fine otherwise' }).label, 'medical');
+});
+
+test('different wards / villages are not merged; same coordinator phone with unrelated text is not merged', () => {
+  const r1 = T.buildCases(model, [{ text: 'Need food at Ward 7 camp' }, { text: 'Need food at Ward 9 camp' }]);
+  assert.equal(r1.cases.length, 2);
+  const r2 = T.buildCases(model, [{ text: '5 log phanse hai Ramnagar, boat bhejo' }, { text: '5 log phanse hai Shivnagar, boat bhejo' }]);
+  assert.equal(r2.cases.length, 2);
+  const r3 = T.buildCases(model, [{ text: '4 people trapped in Rampur, call 9000000009' }, { text: 'food needed in Sitapur camp, call 9000000009' }]);
+  assert.equal(r3.cases.length, 2);
+});
+
+test('sanitizeCase repairs or rejects broken imported cases', () => {
+  assert.equal(T.sanitizeCase(null), null);
+  assert.equal(T.sanitizeCase({ id: 5, text: 'x' }), null);
+  const c = T.sanitizeCase({ id: 'a', text: 'help', level: 'a b', urgency: 500, status: 'x', label: 'evil', reports: [null, { text: 'help' }], phones: ['9000000001', 5, 'abc'], reasons: 'nope' });
+  assert.equal(c.level, 'critical');
+  assert.equal(c.urgency, 100);
+  assert.equal(c.status, 'new');
+  assert.equal(c.label, 'info');
+  assert.equal(c.reports.length, 1);
+  assert.deepEqual(c.phones, ['9000000001']);
+  assert.deepEqual(c.reasons, []);
+});
+
+test('extraction edge cases from audit', () => {
+  assert.ok(!T.scoreUrgency('3 year old son has fever', 'medical').reasons.includes('elderly / disabled person'));
+  assert.ok(T.scoreUrgency('75 years old man alone', 'rescue').reasons.includes('elderly / disabled person'));
+  assert.ok(!T.scoreUrgency('road in phase 2 is closed', 'info').reasons.includes('people trapped'));
+  assert.equal(T.extractPeopleCount('30 elderly residents in the hall'), 30);
+  assert.deepEqual(T.extractPhones('account 12345678901234'), []);
+  assert.ok(!T.extractLocation('need 500 000 rupees').some(l => l.startsWith('PIN')));
+  assert.equal(T.parseWhatsApp('15/08/24, 9:41 pm - Ravi: boat needed\n15/08/24, 9:42 pm - Priya left')[0].text, 'boat needed');
+  assert.match(T.toCSV([{ reports: [], phones: [], location: [], reasons: [], text: '\t=1+1' }]), /"'\t=1\+1"/);
 });
